@@ -23,6 +23,11 @@ import { ScenarioEntryCard } from '../scenario/ScenarioEntryCard';
 import { ChapterEditorScreen, type ChapterEditorHandle } from './ChapterEditorScreen';
 import { ChapterListItem } from './ChapterListItem';
 import { SideStorySheet } from './SideStorySheet';
+import {
+  clearLastEditorChapter,
+  loadLastEditorChapter,
+  saveLastEditorChapter,
+} from './editorPosition';
 import { useUnreviewedSuggestions } from './unreviewedSuggestions';
 
 /**
@@ -250,8 +255,37 @@ function WritingContent({ novel }: { novel: Novel }) {
   /** 外传章节找不到所属外传（刚被删）时不打开编辑器 */
   const editorOrphaned = editingSideId !== null && !editingSideStory;
   useEffect(() => {
-    if (editorOrphaned) setEditingChapterId(null);
-  }, [editorOrphaned]);
+    if (editorOrphaned) {
+      clearLastEditorChapter(novel.id);
+      setEditingChapterId(null);
+    }
+  }, [editorOrphaned, novel.id]);
+
+  /** 显式关闭编辑器：清掉「上次打开」标记，刷新后不再自动弹回 */
+  function closeEditor() {
+    clearLastEditorChapter(novel.id);
+    setEditingChapterId(null);
+  }
+
+  // 记住当前章：刷新/崩溃后回到这一章；显式关闭会清掉
+  useEffect(() => {
+    if (editingChapterId) saveLastEditorChapter(novel.id, editingChapterId);
+  }, [novel.id, editingChapterId]);
+
+  /**
+   * 跨刷新恢复：只在本页面首次拿到数据、且没有显式打开意图时尝试一次。
+   * 上次章节属于当前作品且仍存在才自动打开，避免删章后弹空。
+   */
+  const attemptedLastChapterRestore = useRef(false);
+  useEffect(() => {
+    if (attemptedLastChapterRestore.current || !data) return;
+    attemptedLastChapterRestore.current = true;
+    if (wantedChapterId || editingChapterId) return;
+    const lastChapterId = loadLastEditorChapter(novel.id);
+    if (lastChapterId && chapters.some((chapter) => chapter.id === lastChapterId)) {
+      setEditingChapterId(lastChapterId);
+    }
+  }, [data, wantedChapterId, editingChapterId, novel.id, chapters]);
 
   const sheetStory =
     sideSheet && sideSheet !== 'new'
@@ -570,7 +604,7 @@ function WritingContent({ novel }: { novel: Novel }) {
             chapter: editingChapter,
             ...(editingSideStory ? { sideStory: editingSideStory } : {}),
             context: editorContext,
-            onClose: () => setEditingChapterId(null),
+            onClose: closeEditor,
           }}
           onSwitchChapter={setEditingChapterId}
           panel={{
@@ -727,7 +761,7 @@ function WritingContent({ novel }: { novel: Novel }) {
           chapter={editingChapter}
           {...(editingSideStory ? { sideStory: editingSideStory } : {})}
           context={editorContext}
-          onClose={() => setEditingChapterId(null)}
+          onClose={closeEditor}
         />
       ) : null}
     </Page>

@@ -22,6 +22,8 @@ import { ChapterSummarySheet } from './ChapterSummarySheet';
 import { TranslateSheet } from './TranslateSheet';
 import { GenerateChapterSheet } from './GenerateChapterSheet';
 import { useIncompleteDraft, useIncompleteDrafts } from './incompleteDrafts';
+import { EditorFindBar } from './EditorFindBar';
+import { loadEditorPosition, saveEditorPosition, type EditorPosition } from './editorPosition';
 import { useUnreviewedSuggestion, useUnreviewedSuggestions } from './unreviewedSuggestions';
 import { NormCheckSheet, type NormCheckSession } from './NormCheckSheet';
 import { StyleCheckSheet } from './StyleCheckSheet';
@@ -222,6 +224,7 @@ export function ChapterEditorScreen({
   const [archiveInboxOpen, setArchiveInboxOpen] = useState(false);
   const archiveSettings = useArchiveSettings();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const positionSnapshotRef = useRef<EditorPosition | null>(null);
 
   /**
    * 「按规范检查」的会话状态：只存在编辑器这次挂载里，离开或换章即丢。
@@ -339,6 +342,8 @@ export function ChapterEditorScreen({
    */
   const historyRef = useRef<{ before: string; after: string }[]>([]);
   const [canUndo, setCanUndo] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
+  const [findInitialQuery, setFindInitialQuery] = useState('');
   /** 撤销被后续编辑挡住时，展示改前全文供复制/另存 */
   const [undoConflict, setUndoConflict] = useState<string | null>(null);
   const [undoCopyStatus, setUndoCopyStatus] = useState<string | null>(null);
@@ -576,9 +581,15 @@ export function ChapterEditorScreen({
    */
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 's') return;
-      event.preventDefault();
-      saveNow();
+      if (!(event.metaKey || event.ctrlKey)) return;
+      const key = event.key.toLowerCase();
+      if (key === 's') {
+        event.preventDefault();
+        saveNow();
+      } else if (key === 'f') {
+        event.preventDefault();
+        openFind();
+      }
     }
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
@@ -761,6 +772,95 @@ export function ChapterEditorScreen({
   function openGenerateSheet() {
     generateBaselineRef.current = content;
     setGenerateOpen(true);
+  }
+
+  /** 编辑器滚动的真正容器：工作台里是 editor-pane，弹层兜底到 main */
+  function scrollContainerFor(element: HTMLTextAreaElement | null): HTMLElement | null {
+    if (!element) return null;
+    return (
+      (element.closest('[data-testid="editor-pane"]') as HTMLElement | null) ??
+      (element.closest('main') as HTMLElement | null)
+    );
+  }
+
+  // 跨刷新恢复：挂载后把上次的滚动位置与选区放回去（位置只影响光标，不写入正文）
+  useEffect(() => {
+    const saved = loadEditorPosition(chapter.id);
+    if (!saved) return;
+    const frame = window.requestAnimationFrame(() => {
+      const textarea = textareaRef.current;
+      if (!textarea) return;
+      const max = textarea.value.length;
+      const start = Math.min(saved.selectionStart, max);
+      const end = Math.min(Math.max(saved.selectionEnd, start), max);
+      textarea.setSelectionRange(start, end);
+      setSelectionRange({ start, end });
+      positionSnapshotRef.current = { ...saved, selectionStart: start, selectionEnd: end };
+      textarea.scrollTop = saved.textareaScrollTop;
+      const container = scrollContainerFor(textarea);
+      if (container) container.scrollTop = saved.scrollTop;
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [chapter.id]);
+
+  // 记录位置：选区/点击/滚动都算；防抖写 localStorage，卸载/刷新时只持久化最近一次捕获
+  useEffect(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    const editor = textarea;
+    const container = scrollContainerFor(editor);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    function capture() {
+      positionSnapshotRef.current = {
+        scrollTop: container?.scrollTop ?? 0,
+        textareaScrollTop: editor.scrollTop,
+        selectionStart: editor.selectionStart,
+        selectionEnd: editor.selectionEnd,
+        updatedAt: Date.now(),
+      };
+    }
+
+    function persist() {
+      if (positionSnapshotRef.current) {
+        saveEditorPosition(chapter.id, positionSnapshotRef.current);
+      }
+    }
+
+    function schedule() {
+      capture();
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(persist, 300);
+    }
+
+    editor.addEventListener('select', schedule);
+    editor.addEventListener('keyup', schedule);
+    editor.addEventListener('click', schedule);
+    editor.addEventListener('scroll', schedule, { passive: true });
+    container?.addEventListener('scroll', schedule, { passive: true });
+    // 刷新/关闭页面前同步存一次；只写最近一次捕获，避免浏览器已在卸载时把 DOM 值重置成 0
+    window.addEventListener('pagehide', persist);
+
+    return () => {
+      if (timer) clearTimeout(timer);
+      persist();
+      window.removeEventListener('pagehide', persist);
+      editor.removeEventListener('select', schedule);
+      editor.removeEventListener('keyup', schedule);
+      editor.removeEventListener('click', schedule);
+      editor.removeEventListener('scroll', schedule);
+      container?.removeEventListener('scroll', schedule);
+    };
+  }, [chapter.id]);
+
+  /** 打开编辑器内查找：优先用当前选区作为查询词 */
+  function openFind() {
+    const element = textareaRef.current;
+    const start = element?.selectionStart ?? 0;
+    const end = element?.selectionEnd ?? 0;
+    const selected = element?.value.slice(start, end).trim() ?? '';
+    setFindInitialQuery(selected && !selected.includes('\n') ? selected : '');
+    setFindOpen(true);
   }
 
   /** 记录选区，供段落级操作使用 */
@@ -973,6 +1073,14 @@ export function ChapterEditorScreen({
               写作进度未记录（正文已保存，下次保存补记）
             </span>
           ) : null}
+          <button
+            type="button"
+            aria-label="查找正文"
+            onClick={openFind}
+            className="rounded-full bg-paper-sunken px-2 py-1 text-[0.6875rem] text-ink-700"
+          >
+            查找
+          </button>
           {/* 桌面端提示快捷键。窄屏没有物理键盘，显示它只是占地方 */}
           <span className="hidden text-ink-300 lg:inline">⌘/Ctrl + S 保存</span>
           {canUndo ? (
@@ -1190,6 +1298,14 @@ export function ChapterEditorScreen({
             <summary className="cursor-pointer">本章细纲</summary>
             <p className="mt-1 leading-relaxed whitespace-pre-wrap text-ink-700">{sideBrief}</p>
           </details>
+        ) : null}
+        {findOpen ? (
+          <EditorFindBar
+            content={content}
+            textareaRef={textareaRef}
+            initialQuery={findInitialQuery}
+            onClose={() => setFindOpen(false)}
+          />
         ) : null}
       </header>
 
