@@ -82,15 +82,51 @@ export function ReviseSheet({
   /** 本次临时不注入的写作规范；和临时笔法一样只影响这一次，不写库 */
   const [excludedNormIds, setExcludedNormIds] = useState<string[]>([]);
   const abortRef = useRef<AbortController | null>(null);
-
-  // 加工结果一出现就按章留痕；采用成功后由编辑器清除
+  /** 采用/明确放弃后置 true：卸载清理不能把已处理的结果再标成未审阅 */
+  const dismissedRef = useRef(false);
+  const phaseRef = useRef<Phase>(phase);
+  const latestRef = useRef({ chapterId, content, selection });
   useEffect(() => {
-    if (phase.kind !== 'done' || !phase.text.trim()) return;
+    phaseRef.current = phase;
+  }, [phase]);
+  useEffect(() => {
+    latestRef.current = { chapterId, content, selection };
+  }, [chapterId, content, selection]);
+
+  // 加工结果一出现就按章留痕；采用/放弃后 dismissedRef 为 true，不能再标记
+  useEffect(() => {
+    if (dismissedRef.current || phase.kind !== 'done' || !phase.text.trim()) return;
     markUnreviewed(chapterId, 'revise', phase.text, {
       content,
       selection: { start: selection.start, end: selection.end, text: selection.text },
     });
-  }, [chapterId, markUnreviewed, phase]);
+  }, [chapterId, content, markUnreviewed, phase, selection]);
+
+  // 切章/卸载时：把已流出的部分结果留给该章，并中止这次请求
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+      if (dismissedRef.current) return;
+      const latest = phaseRef.current;
+      const snapshot = latestRef.current;
+      if (latest.kind === 'streaming' && latest.text.trim()) {
+        markUnreviewed(
+          snapshot.chapterId,
+          'revise',
+          latest.text,
+          {
+            content: snapshot.content,
+            selection: {
+              start: snapshot.selection.start,
+              end: snapshot.selection.end,
+              text: snapshot.selection.text,
+            },
+          },
+          'aborted',
+        );
+      }
+    };
+  }, [markUnreviewed]);
 
   const hasSelection = selection.text.trim().length > 0;
 
@@ -181,6 +217,8 @@ export function ReviseSheet({
 
   async function accept() {
     if (phase.kind !== 'done') return;
+    // 先置位：onAccept 里的父级刷新/清 store 会让渲染再次触发 mark effect
+    dismissedRef.current = true;
     await onAccept(phase.text, action);
     setPhase({ kind: 'form' });
     onClose();
@@ -355,6 +393,7 @@ export function ReviseSheet({
                 size="md"
                 block
                 onClick={() => {
+                  dismissedRef.current = true;
                   clearUnreviewed(chapterId);
                   setPhase({ kind: 'form' });
                 }}

@@ -913,6 +913,45 @@ describe('章节', () => {
     expect((await repo.listChapters(novel.id)).map((c) => c.title)).toEqual(['一', '二', '三']);
   });
 
+  it('重排章节：按新顺序重编号，正文不变', async () => {
+    const novel = await seedNovel();
+    const a = await repo.createChapter(novel.id, { title: '甲', content: 'A' });
+    const b = await repo.createChapter(novel.id, { title: '乙', content: 'B' });
+    const c = await repo.createChapter(novel.id, { title: '丙', content: 'C' });
+
+    await repo.reorderChapters(novel.id, null, [c.id, a.id, b.id]);
+
+    const chapters = await repo.listChapters(novel.id);
+    expect(chapters.map((chapter) => chapter.title)).toEqual(['丙', '甲', '乙']);
+    expect(chapters.map((chapter) => chapter.index)).toEqual([1, 2, 3]);
+    expect(chapters.map((chapter) => chapter.content)).toEqual(['C', 'A', 'B']);
+  });
+
+  it('重排必须恰好包含同一条线全部章节；主线与外传互不影响', async () => {
+    const novel = await seedNovel();
+    const a = await repo.createChapter(novel.id, { title: '甲' });
+    await repo.createChapter(novel.id, { title: '乙' });
+    const story = await repo.createSideStory(novel.id, { title: '青冥旧事' });
+    const sideA = await repo.createChapter(novel.id, { title: '外传甲', sideStoryId: story.id });
+    const sideB = await repo.createChapter(novel.id, { title: '外传乙', sideStoryId: story.id });
+
+    await expect(repo.reorderChapters(novel.id, null, [a.id])).rejects.toThrow('全部章节');
+    await expect(repo.reorderChapters(novel.id, null, [a.id, sideA.id])).rejects.toThrow('不属于');
+    await expect(repo.reorderChapters(novel.id, null, [a.id, a.id])).rejects.toThrow('重复');
+
+    await repo.reorderChapters(novel.id, story.id, [sideB.id, sideA.id]);
+    const chapters = await repo.listChapters(novel.id);
+    // 主线顺序没有被外传重排影响
+    expect(
+      chapters.filter((chapter) => chapter.sideStoryId === null).map((chapter) => chapter.title),
+    ).toEqual(['甲', '乙']);
+    expect(
+      chapters
+        .filter((chapter) => chapter.sideStoryId === story.id)
+        .map((chapter) => chapter.title),
+    ).toEqual(['外传乙', '外传甲']);
+  });
+
   it('并发更新不同字段时两项修改都保留（读改写在同一事务里）', async () => {
     const novel = await seedNovel();
     const chapter = await repo.createChapter(novel.id, { title: '旧标题', content: '旧正文' });

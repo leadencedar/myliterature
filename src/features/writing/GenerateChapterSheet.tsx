@@ -123,7 +123,13 @@ export function GenerateChapterSheet({
   const [summaryCount, setSummaryCount] = useState(String(DEFAULT_RECENT_SUMMARY_COUNT));
   const [instruction, setInstruction] = useState('');
   const [phase, setPhase] = useState<Phase>(() =>
-    storedSuggestion ? { kind: 'done', text: storedSuggestion.text } : { kind: 'form' },
+    storedSuggestion
+      ? {
+          kind: 'done',
+          text: storedSuggestion.text,
+          ...(storedSuggestion.incomplete ? { incomplete: storedSuggestion.incomplete } : {}),
+        }
+      : { kind: 'form' },
   );
   const [selectedIds, setSelectedIds] = useState<string[] | null>(null);
   /** 外传章节是否附带主线进展；和摘要章数一样是面板的本地状态 */
@@ -133,17 +139,46 @@ export function GenerateChapterSheet({
   /** 待确认采用的不完整结果：选中要采用的模式，确认后才真正写入章节 */
   const [pendingAccept, setPendingAccept] = useState<'replace' | 'append' | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  /** 采用/明确放弃后置 true：卸载清理不能把已处理的结果再标成未审阅 */
+  const dismissedRef = useRef(false);
+  const phaseRef = useRef<Phase>(phase);
+  const latestRef = useRef({ chapterId, existingContent });
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
+  useEffect(() => {
+    latestRef.current = { chapterId, existingContent };
+  }, [chapterId, existingContent]);
   /**
    * 本次生成的 system/user。续写要把「原 user 提示词 + 当前正文」作为 history 发回去，
    * 模型才知道这一章原本要写什么；只存 ref，不需要触发重渲染。
    */
   const lastRunRef = useRef<{ system: string; user: string } | null>(null);
 
-  // 生成结果一出现就按章留痕；采用成功后由编辑器清除
+  // 生成结果一出现就按章留痕；采用/放弃后 dismissedRef 为 true，不能再标记
   useEffect(() => {
-    if (phase.kind !== 'done' || !phase.text.trim()) return;
-    markUnreviewed(chapterId, 'generate', phase.text, { content: existingContent });
-  }, [chapterId, markUnreviewed, phase]);
+    if (dismissedRef.current || phase.kind !== 'done' || !phase.text.trim()) return;
+    markUnreviewed(
+      chapterId,
+      'generate',
+      phase.text,
+      { content: existingContent },
+      phase.incomplete,
+    );
+  }, [chapterId, existingContent, markUnreviewed, phase]);
+
+  // 切章/卸载时：把已流出的部分结果留给该章，并中止这次请求，避免无主请求继续烧 token
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+      if (dismissedRef.current) return;
+      const latest = phaseRef.current;
+      const { chapterId: id, existingContent: baselineContent } = latestRef.current;
+      if (latest.kind === 'streaming' && latest.text.trim()) {
+        markUnreviewed(id, 'generate', latest.text, { content: baselineContent }, 'aborted');
+      }
+    };
+  }, [markUnreviewed]);
 
   /** 继续补写时的基准正文：流式回调要按「已有正文 + 新片段」拼出完整预览 */
   const continueBaseRef = useRef('');
@@ -430,6 +465,8 @@ export function GenerateChapterSheet({
   /** 真正写入章节；直接采用与「仍要采用不完整内容」两条路径复用 */
   async function commitAccept(mode: 'replace' | 'append') {
     if (phase.kind !== 'done') return;
+    // 先置位：onAccept 里的父级刷新/清 store 会让渲染再次触发 mark effect
+    dismissedRef.current = true;
     // 不完整的事实要跟着这次采用一起交给调用方，否则半章落地后没有任何痕迹
     if (phase.incomplete) await onAccept(phase.text, mode, { incomplete: phase.incomplete });
     else await onAccept(phase.text, mode);
@@ -722,6 +759,7 @@ export function GenerateChapterSheet({
                   size="md"
                   block
                   onClick={() => {
+                    dismissedRef.current = true;
                     clearUnreviewed(chapterId);
                     setPhase({ kind: 'form' });
                   }}

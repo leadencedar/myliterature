@@ -29,6 +29,8 @@ interface WritingWorkbenchProps {
   outlineView?: ReactNode;
   /** 章节视图底部动作 */
   railActions?: ReactNode;
+  /** 章节排序：groupId 为 main 或外传 id */
+  onReorderChapters?: (groupId: string, orderedIds: string[]) => Promise<boolean>;
   /** 右栏「本章」数据；不传则不显示本章面板 */
   panel?: {
     outlineNode?: OutlineNode;
@@ -57,6 +59,7 @@ export function WritingWorkbench({
   railTabs,
   outlineView,
   railActions,
+  onReorderChapters,
   panel,
 }: WritingWorkbenchProps) {
   const navigate = useNavigate();
@@ -163,6 +166,7 @@ export function WritingWorkbench({
         railTabs={railTabs}
         outlineView={outlineView}
         railActions={railActions}
+        onReorderChapters={onReorderChapters}
         onOpenAi={() => setAiOpen(true)}
         sidePanel={
           panel

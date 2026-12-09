@@ -121,6 +121,92 @@ describe('从大纲进入写作', () => {
 });
 
 describe('编辑与自动保存', () => {
+  it('重开章节恢复滚动位置与选区（跨刷新位置 P1）', async () => {
+    const user = await enterEditor();
+    const textarea = screen.getByLabelText('章节正文') as HTMLTextAreaElement;
+    await user.type(textarea, '旧城的雨，总比别处下得慢。');
+    await waitFor(() => expect(screen.getByText('已保存')).toBeInTheDocument(), {
+      timeout: 3000,
+    });
+
+    textarea.setSelectionRange(2, 6);
+    fireEvent.select(textarea);
+    const pane = screen.getByTestId('editor-pane');
+    pane.scrollTop = 120;
+    fireEvent.scroll(pane);
+    textarea.scrollTop = 180;
+    fireEvent.scroll(textarea);
+
+    await user.click(screen.getByRole('button', { name: '返回' }));
+    await user.click(await screen.findByRole('button', { name: '继续写第 1 章' }));
+    const restored = (await screen.findByLabelText('章节正文')) as HTMLTextAreaElement;
+
+    await waitFor(() => {
+      expect(restored.selectionStart).toBe(2);
+      expect(restored.selectionEnd).toBe(6);
+    });
+    expect(screen.getByTestId('editor-pane').scrollTop).toBe(120);
+    expect(restored.scrollTop).toBe(180);
+  });
+
+  it('Ctrl+F 打开编辑器内查找，Enter 定位下一处，Esc 关闭', async () => {
+    const user = await enterEditor();
+    const textarea = screen.getByLabelText('章节正文') as HTMLTextAreaElement;
+    await user.type(textarea, '雪落雪又落雪');
+    await waitFor(() => expect(screen.getByText('已保存')).toBeInTheDocument(), {
+      timeout: 3000,
+    });
+
+    fireEvent.keyDown(document, { key: 'f', ctrlKey: true });
+    const find = await screen.findByTestId('editor-find');
+    const input = within(find).getByLabelText('查找内容');
+    await user.type(input, '雪');
+
+    expect(within(find).getByText('1 / 3')).toBeInTheDocument();
+    await user.keyboard('{Enter}');
+    expect(within(find).getByText('2 / 3')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(textarea.selectionStart).toBe(2);
+      expect(textarea.selectionEnd).toBe(3);
+    });
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByTestId('editor-find')).not.toBeInTheDocument();
+  });
+
+  it('刷新后自动回到上次章节并恢复位置（跨刷新 P1）', async () => {
+    const user = userEvent.setup();
+    const first = harness.renderUI(<WritingPage />);
+    await waitForLoaded();
+    await user.click(await screen.findByRole('button', { name: '编辑「第1章 雪夜」' }));
+    await user.click(await screen.findByRole('button', { name: '写这一章' }));
+    const textarea = (await screen.findByLabelText('章节正文')) as HTMLTextAreaElement;
+    await user.type(textarea, '雪落了整夜。');
+    await waitFor(() => expect(screen.getByText('已保存')).toBeInTheDocument(), {
+      timeout: 3000,
+    });
+    textarea.setSelectionRange(1, 4);
+    fireEvent.select(textarea);
+    const pane = screen.getByTestId('editor-pane');
+    pane.scrollTop = 90;
+    fireEvent.scroll(pane);
+    textarea.scrollTop = 150;
+    fireEvent.scroll(textarea);
+
+    // 模拟刷新：卸载整页后重新挂载，不从「返回」按钮走（那样会显式清除上次章节）
+    first.unmount();
+    harness.renderUI(<WritingPage />);
+    await waitForLoaded();
+    const restored = (await screen.findByLabelText('章节正文')) as HTMLTextAreaElement;
+
+    await waitFor(() => {
+      expect(restored.selectionStart).toBe(1);
+      expect(restored.selectionEnd).toBe(4);
+    });
+    expect(screen.getByTestId('editor-pane').scrollTop).toBe(90);
+    expect(restored.scrollTop).toBe(150);
+  });
+
   it('保存成功显示落库时间；空章的「加工这一段」禁用并说明原因', async () => {
     const user = await enterEditor();
 
@@ -2077,6 +2163,33 @@ describe('内联编辑器（默认工作台）', () => {
     });
   });
 
+  it('管理排序：同线章节可下移并落库，不混排外传', async () => {
+    await harness.repository.createChapter(novel.id, {
+      title: '第1章 雪夜',
+      outlineNodeId: chapterNode.id,
+    });
+    await harness.repository.createChapter(novel.id, { title: '第2章 霜降' });
+
+    const user = userEvent.setup();
+    harness.renderUI(<WritingPage />);
+    await waitForLoaded();
+    await user.click(await screen.findByRole('button', { name: '继续写第 1 章' }));
+    await screen.findByLabelText('章节正文');
+
+    await user.click(screen.getByRole('button', { name: '管理章节排序' }));
+    await user.click(screen.getByRole('button', { name: '下移「第1章 雪夜」' }));
+
+    await waitFor(async () => {
+      const chapters = (await harness.repository.listChapters(novel.id)).filter(
+        (chapter) => chapter.sideStoryId === null,
+      );
+      expect(chapters.map((chapter) => chapter.title)).toEqual(['第2章 霜降', '第1章 雪夜']);
+      expect(chapters.map((chapter) => chapter.index)).toEqual([1, 2]);
+    });
+    await user.click(screen.getByRole('button', { name: '完成章节排序' }));
+    expect(screen.queryByRole('button', { name: '下移「第1章 雪夜」' })).not.toBeInTheDocument();
+  });
+
   it('章节搜索支持序号过滤，Enter 打开首个结果', async () => {
     await harness.repository.createChapter(novel.id, {
       title: '第1章 雪夜',
@@ -2141,6 +2254,32 @@ describe('内联编辑器（默认工作台）', () => {
     await user.click(directory);
     expect(directory).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByTestId('chapter-rail')).toBeInTheDocument();
+  });
+
+  it('大屏可把本章固定为第三栏，取消固定后回到抽屉', async () => {
+    await harness.repository.createChapter(novel.id, {
+      title: '第1章 雪夜',
+      outlineNodeId: chapterNode.id,
+    });
+
+    const user = userEvent.setup();
+    harness.renderUI(<WritingPage />);
+    await waitForLoaded();
+    await user.click(await screen.findByRole('button', { name: '继续写第 1 章' }));
+    await screen.findByLabelText('章节正文');
+
+    const pin = screen.getByRole('button', { name: '固定本章栏' });
+    await user.click(pin);
+    const root = screen.getByTestId('workbench-root');
+    expect(root).toHaveAttribute('data-panel-pinned', 'true');
+    expect(screen.getByTestId('chapter-panel')).toHaveAttribute('aria-hidden', 'false');
+    expect(screen.getByRole('button', { name: '取消固定本章栏' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    await user.click(screen.getByRole('button', { name: '取消固定本章栏' }));
+    expect(root).toHaveAttribute('data-panel-pinned', 'false');
   });
 
   it('右栏「本章」可保存大纲目标与作者备忘', async () => {

@@ -132,6 +132,24 @@
   cursor: pointer;
 }
 
+.wb-shell-pin-toggle {
+  display: none;
+  flex: none;
+  border: 1px solid var(--color-ink-100);
+  border-radius: 8px;
+  background: var(--color-paper-raised);
+  padding: 5px 9px;
+  color: var(--color-ink-700);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.wb-shell-pin-toggle[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
 .wb-shell-panel {
   position: fixed;
   inset-block: 0;
@@ -333,6 +351,68 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.wb-shell-manage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 8px 8px;
+  font-size: 10px;
+}
+
+.wb-shell-manage-row > button {
+  border: 1px solid var(--color-ink-100);
+  border-radius: 6px;
+  background: var(--color-paper-raised);
+  padding: 2px 7px;
+  color: var(--color-ink-500);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.wb-shell-manage-row > button[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.wb-shell-chapter-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.wb-shell-chapter-row .wb-shell-chapter {
+  min-width: 0;
+  flex: 1;
+}
+
+.wb-shell-chapter-move {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 7px;
+}
+
+.wb-shell-chapter-move button {
+  width: 22px;
+  height: 20px;
+  border: 1px solid var(--color-ink-100);
+  border-radius: 5px;
+  background: var(--color-paper-raised);
+  padding: 0;
+  color: var(--color-ink-500);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.wb-shell-chapter-move button:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
 }
 
 .wb-shell-chapter {
@@ -750,5 +830,33 @@
     .wb-shell-panel {
       transition: none;
     }
+  }
+}
+
+/* ------------------------------------------- ≥1512：右栏可固定为第三栏 */
+
+@media (min-width: 1512px) {
+  .wb-shell-pin-toggle {
+    display: inline-flex;
+  }
+
+  .wb-shell[data-panel-pinned='true'][data-panel-open='true'] .wb-shell-body {
+    grid-template-columns: var(--wb-rail-width) minmax(0, 1fr) 320px;
+  }
+
+  .wb-shell[data-panel-pinned='true'][data-panel-open='true'] .wb-shell-panel {
+    position: static;
+    z-index: auto;
+    width: auto;
+    max-width: none;
+    height: auto;
+    visibility: visible;
+    transform: none;
+    border-left: 1px solid var(--color-ink-100);
+    box-shadow: none;
+  }
+
+  .wb-shell[data-panel-pinned='true'][data-panel-open='true'] .wb-shell-scrim {
+    display: none;
   }
 }
