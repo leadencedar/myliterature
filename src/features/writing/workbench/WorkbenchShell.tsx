@@ -43,6 +43,8 @@ interface WorkbenchShellProps {
   outlineView?: ReactNode;
   /** 章节视图底部的动作：新建章节 / 新建外传 / 规划后续等 */
   railActions?: ReactNode;
+  /** 章节排序：groupId 为 main 或外传 id；返回是否成功 */
+  onReorderChapters?: (groupId: string, orderedIds: string[]) => Promise<boolean>;
   /** 移动端底部操作栏的 AI 菜单入口；不传则不显示 AI 按钮 */
   onOpenAi?: () => void;
   children: ReactNode;
@@ -68,6 +70,7 @@ export function WorkbenchShell({
   railTabs,
   outlineView,
   railActions,
+  onReorderChapters,
   onOpenAi,
   children,
 }: WorkbenchShellProps) {
@@ -76,6 +79,8 @@ export function WorkbenchShell({
   const [panelOpen, setPanelOpen] = useState(false);
   const [railView, setRailView] = useState(railTabs?.[0]?.key ?? 'chapters');
   const [chapterQuery, setChapterQuery] = useState('');
+  const [manageChapters, setManageChapters] = useState(false);
+  const [reorderError, setReorderError] = useState<string | null>(null);
   const totalChapters = groups.reduce((sum, group) => sum + group.chapters.length, 0);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const panelToggleRef = useRef<HTMLButtonElement>(null);
@@ -121,6 +126,19 @@ export function WorkbenchShell({
   function selectChapter(chapterId: string) {
     setRailOpen(false);
     onSelectChapter?.(chapterId);
+  }
+
+  async function moveChapter(group: WorkbenchChapterGroup, chapterId: string, delta: number) {
+    if (!onReorderChapters) return;
+    const ids = group.chapters.map((chapter) => chapter.id);
+    const index = ids.indexOf(chapterId);
+    const target = index + delta;
+    if (index < 0 || target < 0 || target >= ids.length) return;
+    const next = [...ids];
+    [next[index], next[target]] = [next[target]!, next[index]!];
+    setReorderError(null);
+    const ok = await onReorderChapters(group.key, next);
+    if (!ok) setReorderError('章节排序失败，请重试。');
   }
 
   useEffect(() => {
@@ -265,6 +283,27 @@ export function WorkbenchShell({
             </div>
           ) : (
             <>
+              {onReorderChapters && groups.length > 0 ? (
+                <div className="wb-shell-manage-row">
+                  <button
+                    type="button"
+                    aria-pressed={manageChapters}
+                    aria-label={manageChapters ? '完成章节排序' : '管理章节排序'}
+                    onClick={() => {
+                      setChapterQuery('');
+                      setReorderError(null);
+                      setManageChapters((value) => !value);
+                    }}
+                  >
+                    {manageChapters ? '完成' : '管理排序'}
+                  </button>
+                  {reorderError ? (
+                    <span role="alert" className="text-seal">
+                      {reorderError}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
               <div className="wb-shell-search">
                 <input
                   type="search"
@@ -304,29 +343,51 @@ export function WorkbenchShell({
                     <ol className="wb-shell-chapters">
                       {group.chapters.map((chapter, index) => (
                         <li key={chapter.id}>
-                          <button
-                            type="button"
-                            className="wb-shell-chapter"
-                            data-wb-chapter
-                            aria-current={chapter.current ? 'page' : undefined}
-                            onClick={() => selectChapter(chapter.id)}
-                          >
-                            <span className="wb-shell-chapter-number">
-                              {String(index + 1).padStart(2, '0')}
-                            </span>
-                            <span className="wb-shell-chapter-copy">
-                              <strong>{chapter.title}</strong>
-                              <small>{chapter.meta}</small>
-                              {chapter.review ? (
-                                <em
-                                  className="wb-shell-chapter-review"
-                                  title="本章有未审阅的 AI 建议"
+                          <div className="wb-shell-chapter-row">
+                            <button
+                              type="button"
+                              className="wb-shell-chapter"
+                              data-wb-chapter
+                              aria-current={chapter.current ? 'page' : undefined}
+                              onClick={() => selectChapter(chapter.id)}
+                            >
+                              <span className="wb-shell-chapter-number">
+                                {String(index + 1).padStart(2, '0')}
+                              </span>
+                              <span className="wb-shell-chapter-copy">
+                                <strong>{chapter.title}</strong>
+                                <small>{chapter.meta}</small>
+                                {chapter.review ? (
+                                  <em
+                                    className="wb-shell-chapter-review"
+                                    title="本章有未审阅的 AI 建议"
+                                  >
+                                    待审
+                                  </em>
+                                ) : null}
+                              </span>
+                            </button>
+                            {manageChapters && !chapterQuery.trim() && group.chapters.length > 1 ? (
+                              <span className="wb-shell-chapter-move">
+                                <button
+                                  type="button"
+                                  aria-label={`上移「${chapter.title}」`}
+                                  disabled={index === 0}
+                                  onClick={() => void moveChapter(group, chapter.id, -1)}
                                 >
-                                  待审
-                                </em>
-                              ) : null}
-                            </span>
-                          </button>
+                                  ↑
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`下移「${chapter.title}」`}
+                                  disabled={index === group.chapters.length - 1}
+                                  onClick={() => void moveChapter(group, chapter.id, 1)}
+                                >
+                                  ↓
+                                </button>
+                              </span>
+                            ) : null}
+                          </div>
                         </li>
                       ))}
                     </ol>

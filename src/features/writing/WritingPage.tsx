@@ -237,6 +237,17 @@ function WritingContent({ novel }: { novel: Novel }) {
     setEditingChapterId(created.id);
   }
 
+  /** 左栏章节排序：只重排同一条线；失败保留旧顺序并让工作台显示错误 */
+  async function reorderChapters(groupId: string, orderedIds: string[]): Promise<boolean> {
+    try {
+      await repository.reorderChapters(novel.id, groupId === 'main' ? null : groupId, orderedIds);
+      invalidate();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /** 左栏「新建章节」：主线空章；先 flush 当前编辑器，再切过去 */
   async function createBlankChapter() {
     const canLeave = await workbenchEditor?.flush();
@@ -599,6 +610,7 @@ function WritingContent({ novel }: { novel: Novel }) {
           ]}
           outlineView={workbenchOutlineView}
           railActions={workbenchRailActions}
+          onReorderChapters={reorderChapters}
           onEditorHandle={setWorkbenchEditor}
           editor={{
             chapter: editingChapter,

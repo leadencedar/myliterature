@@ -631,6 +631,32 @@ export class DexieNovelRepository implements NovelRepository {
     return this.db.chapters.get(id);
   }
 
+  async reorderChapters(
+    novelId: string,
+    sideStoryId: string | null,
+    orderedIds: readonly string[],
+  ): Promise<void> {
+    await this.db.transaction('rw', this.db.chapters, async () => {
+      const track = chaptersOfTrack(await this.listChapters(novelId), sideStoryId);
+      if (track.length !== orderedIds.length) {
+        throw new Error('章节排序必须包含这条线的全部章节');
+      }
+      const byId = new Map(track.map((chapter) => [chapter.id, chapter]));
+      if (new Set(orderedIds).size !== orderedIds.length) {
+        throw new Error('章节排序里有重复的章节');
+      }
+      const ordered = orderedIds.map((id) => {
+        const chapter = byId.get(id);
+        if (!chapter) throw new Error('章节排序里有不属于这条线的章节');
+        return chapter;
+      });
+      const timestamp = now();
+      await this.db.chapters.bulkPut(
+        ordered.map((chapter, index) => ({ ...chapter, index: index + 1, updatedAt: timestamp })),
+      );
+    });
+  }
+
   async createChapter(
     novelId: string,
     input: Partial<Chapter> & { index?: number },

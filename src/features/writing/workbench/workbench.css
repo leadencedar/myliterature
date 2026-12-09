@@ -335,6 +335,68 @@
   list-style: none;
 }
 
+.wb-shell-manage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 8px 8px;
+  font-size: 10px;
+}
+
+.wb-shell-manage-row > button {
+  border: 1px solid var(--color-ink-100);
+  border-radius: 6px;
+  background: var(--color-paper-raised);
+  padding: 2px 7px;
+  color: var(--color-ink-500);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.wb-shell-manage-row > button[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.wb-shell-chapter-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.wb-shell-chapter-row .wb-shell-chapter {
+  min-width: 0;
+  flex: 1;
+}
+
+.wb-shell-chapter-move {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 7px;
+}
+
+.wb-shell-chapter-move button {
+  width: 22px;
+  height: 20px;
+  border: 1px solid var(--color-ink-100);
+  border-radius: 5px;
+  background: var(--color-paper-raised);
+  padding: 0;
+  color: var(--color-ink-500);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.wb-shell-chapter-move button:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+
 .wb-shell-chapter {
   display: flex;
   width: 100%;

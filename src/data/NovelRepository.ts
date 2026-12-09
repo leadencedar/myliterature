@@ -204,6 +204,17 @@ export interface NovelRepository {
   listChapters(novelId: string): Promise<Chapter[]>;
   getChapter(id: string): Promise<Chapter | undefined>;
   createChapter(novelId: string, input: Partial<Chapter> & { index?: number }): Promise<Chapter>;
+  /**
+   * 重排一条线（null=主线；否则外传 id）的章节。
+   *
+   * orderedIds 必须恰好是该线当前全部章节的 id；事务内按 1..N 重编号。
+   * 不支持跨线移动（外传章节的归属与摘要链绑定），跨线请另立数据模型。
+   */
+  reorderChapters(
+    novelId: string,
+    sideStoryId: string | null,
+    orderedIds: readonly string[],
+  ): Promise<void>;
   /** 传入 content 时自动重算 wordCount */
   updateChapter(id: string, patch: Partial<Chapter>): Promise<Chapter>;
   deleteChapter(id: string): Promise<void>;

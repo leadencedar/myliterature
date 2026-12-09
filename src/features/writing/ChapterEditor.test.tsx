@@ -2163,6 +2163,33 @@ describe('内联编辑器（默认工作台）', () => {
     });
   });
 
+  it('管理排序：同线章节可下移并落库，不混排外传', async () => {
+    await harness.repository.createChapter(novel.id, {
+      title: '第1章 雪夜',
+      outlineNodeId: chapterNode.id,
+    });
+    await harness.repository.createChapter(novel.id, { title: '第2章 霜降' });
+
+    const user = userEvent.setup();
+    harness.renderUI(<WritingPage />);
+    await waitForLoaded();
+    await user.click(await screen.findByRole('button', { name: '继续写第 1 章' }));
+    await screen.findByLabelText('章节正文');
+
+    await user.click(screen.getByRole('button', { name: '管理章节排序' }));
+    await user.click(screen.getByRole('button', { name: '下移「第1章 雪夜」' }));
+
+    await waitFor(async () => {
+      const chapters = (await harness.repository.listChapters(novel.id)).filter(
+        (chapter) => chapter.sideStoryId === null,
+      );
+      expect(chapters.map((chapter) => chapter.title)).toEqual(['第2章 霜降', '第1章 雪夜']);
+      expect(chapters.map((chapter) => chapter.index)).toEqual([1, 2]);
+    });
+    await user.click(screen.getByRole('button', { name: '完成章节排序' }));
+    expect(screen.queryByRole('button', { name: '下移「第1章 雪夜」' })).not.toBeInTheDocument();
+  });
+
   it('章节搜索支持序号过滤，Enter 打开首个结果', async () => {
     await harness.repository.createChapter(novel.id, {
       title: '第1章 雪夜',
