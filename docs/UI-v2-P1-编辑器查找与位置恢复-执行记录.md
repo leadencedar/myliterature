@@ -18,6 +18,7 @@
 | 未审阅建议跨刷新 | `unreviewedSuggestions.ts`                                               | 会话 store 改为 zustand persist（localStorage）；生成/加工结果、基准、未完成标记刷新后仍在，章节栏「待审」与编辑器「继续审阅」随之恢复                                            |
 | 中断部分结果保留 | `GenerateChapterSheet.tsx`、`ReviseSheet.tsx`                            | 生成/加工流式中切章或卸载：中止无主请求，把已流出的文本按章标记为未审阅；重新打开该章的结果面板可直接继续审阅                                                                     |
 | 章节排序         | `NovelRepository.ts`、`DexieNovelRepository.ts`、`WorkbenchShell.tsx`    | 章节栏「管理排序」；同一条线（主线/某外传）内上移/下移并事务内重编号 1..N；拒绝漏章、重复、跨线混排                                                                               |
+| 右栏固定三栏     | ✅ ≥1512 可固定为第三栏；固定状态不跨刷新保存                            |
 | 采用/放弃抑制    | 两个 AI Sheet                                                            | `dismissedRef` 防止采用后父级刷新触发 mark effect 把已处理结果又标回未审阅                                                                                                        |
 | 测试             | `editorFind.test.ts`、`editorPosition.test.ts`、`ChapterEditor.test.tsx` | 3 个匹配用例、4 个位置存储用例、3 个集成用例（重开恢复、刷新自动回章、Ctrl+F 查找）                                                                                               |
 
@@ -41,7 +42,7 @@ npm run dev
 
 ## 3. 验证
 
-- 全量测试：`2635 passed / 5 skipped`。
+- 全量测试：`2636 passed / 5 skipped`。
 - `format:check` / `tsc --noEmit` / `build` 全 0。
 - 真实 Chromium 1280×900：
   - 40 段正文中 `Ctrl+F` 搜「旧城」→ `1 / 30`，Enter 后当前匹配 start 43 / end 45；
@@ -49,6 +50,7 @@ npm run dev
   - 查找工具条位置不推动正文（在 header 内一条，正文滚动区不变）。
 - 未审阅建议持久化：store 单测确认 mark 写入 `myliterature.unreviewed-suggestions`，clear 移除；采用/放弃后不会被 mark effect 重新写回（ReviseSheet 全 24 例、生成/归档相关用例全绿）。
 - 章节排序：仓储 6 例（含重排、拒绝漏章/重复/跨线）；工作台「管理排序」集成用例确认下移落库、索引重编。
+- 固定第三栏：Chromium 1512×900 实测 `240px / 728px / 320px`，正文仍 **680px**，无 scrim；取消固定后本章回 `position:fixed` 抽屉。
 
 ## 4. P1 进度
 
@@ -59,7 +61,7 @@ npm run dev
 | 未审阅 AI 建议跨刷新恢复 | ✅ localStorage 持久化；刷新/重开可继续审阅                         |
 | 生成/加工中断续跑        | ⚠️ 部分结果保留 + 中止请求；**不后台续跑**，回到该章可审阅/重新生成 |
 | 章节排序/移动            | ⚠️ 同线上下移/事务重编号已完成；跨线移动、拖拽、移动到指定卷未做    |
-| 右栏固定三栏             | ❌ 未做（≥1512 视口才考虑）                                         |
+| 右栏固定三栏             | ✅ ≥1512 可固定为第三栏；固定状态不跨刷新保存                       |
 
 ## 5. 当前边界
 
@@ -68,10 +70,11 @@ npm run dev
 - 位置恢复与未审阅建议都依赖 localStorage，隐私模式/容量满时静默降级；
 - 生成中断目前只保留已流出文本并中止请求，不会在后台继续跑；「自动续跑」仍未做；
 - 章节排序只支持同线上下移，不支持跨主线/外传移动与拖拽；重排会更新 `updatedAt`；
+- 右栏固定只在 ≥1512 出现；固定状态不持久化，刷新后回到默认抽屉；
 - “最后打开章节”按作品存，不区分同一浏览器的多窗口并发；
 - 真机软键盘下查找条/位置恢复未单独验收。
 
 ## 6. 下一步
 
 1. 开 P1 第一批 PR（base `main`）；
-2. 继续 P1：后台自动续跑、右栏固定三栏评估。
+2. 继续 P1：后台自动续跑、跨线移动/拖拽。

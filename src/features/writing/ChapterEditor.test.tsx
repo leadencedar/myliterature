@@ -2256,6 +2256,32 @@ describe('内联编辑器（默认工作台）', () => {
     expect(screen.getByTestId('chapter-rail')).toBeInTheDocument();
   });
 
+  it('大屏可把本章固定为第三栏，取消固定后回到抽屉', async () => {
+    await harness.repository.createChapter(novel.id, {
+      title: '第1章 雪夜',
+      outlineNodeId: chapterNode.id,
+    });
+
+    const user = userEvent.setup();
+    harness.renderUI(<WritingPage />);
+    await waitForLoaded();
+    await user.click(await screen.findByRole('button', { name: '继续写第 1 章' }));
+    await screen.findByLabelText('章节正文');
+
+    const pin = screen.getByRole('button', { name: '固定本章栏' });
+    await user.click(pin);
+    const root = screen.getByTestId('workbench-root');
+    expect(root).toHaveAttribute('data-panel-pinned', 'true');
+    expect(screen.getByTestId('chapter-panel')).toHaveAttribute('aria-hidden', 'false');
+    expect(screen.getByRole('button', { name: '取消固定本章栏' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    await user.click(screen.getByRole('button', { name: '取消固定本章栏' }));
+    expect(root).toHaveAttribute('data-panel-pinned', 'false');
+  });
+
   it('右栏「本章」可保存大纲目标与作者备忘', async () => {
     await harness.repository.createChapter(novel.id, {
       title: '第1章 雪夜',

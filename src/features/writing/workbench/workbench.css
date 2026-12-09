@@ -132,6 +132,24 @@
   cursor: pointer;
 }
 
+.wb-shell-pin-toggle {
+  display: none;
+  flex: none;
+  border: 1px solid var(--color-ink-100);
+  border-radius: 8px;
+  background: var(--color-paper-raised);
+  padding: 5px 9px;
+  color: var(--color-ink-700);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.wb-shell-pin-toggle[aria-pressed='true'] {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
 .wb-shell-panel {
   position: fixed;
   inset-block: 0;
@@ -812,5 +830,33 @@
     .wb-shell-panel {
       transition: none;
     }
+  }
+}
+
+/* ------------------------------------------- ≥1512：右栏可固定为第三栏 */
+
+@media (min-width: 1512px) {
+  .wb-shell-pin-toggle {
+    display: inline-flex;
+  }
+
+  .wb-shell[data-panel-pinned='true'][data-panel-open='true'] .wb-shell-body {
+    grid-template-columns: var(--wb-rail-width) minmax(0, 1fr) 320px;
+  }
+
+  .wb-shell[data-panel-pinned='true'][data-panel-open='true'] .wb-shell-panel {
+    position: static;
+    z-index: auto;
+    width: auto;
+    max-width: none;
+    height: auto;
+    visibility: visible;
+    transform: none;
+    border-left: 1px solid var(--color-ink-100);
+    box-shadow: none;
+  }
+
+  .wb-shell[data-panel-pinned='true'][data-panel-open='true'] .wb-shell-scrim {
+    display: none;
   }
 }

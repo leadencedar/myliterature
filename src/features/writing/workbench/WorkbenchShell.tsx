@@ -77,6 +77,8 @@ export function WorkbenchShell({
   const appearance = useAppearanceSettings();
   const [railOpen, setRailOpen] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
+  /** ≥1512 时把本章固定成第三栏；默认仍是覆盖抽屉 */
+  const [panelPinned, setPanelPinned] = useState(false);
   const [railView, setRailView] = useState(railTabs?.[0]?.key ?? 'chapters');
   const [chapterQuery, setChapterQuery] = useState('');
   const [manageChapters, setManageChapters] = useState(false);
@@ -120,7 +122,22 @@ export function WorkbenchShell({
 
   function closePanel() {
     setPanelOpen(false);
+    setPanelPinned(false);
     window.requestAnimationFrame(() => panelToggleRef.current?.focus({ preventScroll: true }));
+  }
+
+  function togglePanel() {
+    if (panelOpen) closePanel();
+    else setPanelOpen(true);
+  }
+
+  function togglePin() {
+    if (panelPinned) {
+      setPanelPinned(false);
+    } else {
+      setPanelPinned(true);
+      setPanelOpen(true);
+    }
   }
 
   function selectChapter(chapterId: string) {
@@ -202,6 +219,7 @@ export function WorkbenchShell({
       data-testid="workbench-root"
       data-rail-open={String(railOpen)}
       data-panel-open={String(panelOpen)}
+      data-panel-pinned={String(panelPinned)}
     >
       <header className="wb-shell-header" data-testid="workbench-header">
         <div className="wb-shell-heading">
@@ -232,9 +250,21 @@ export function WorkbenchShell({
             data-testid="chapter-panel-toggle"
             aria-expanded={panelOpen}
             aria-controls="wb-chapter-panel"
-            onClick={() => setPanelOpen((open) => !open)}
+            onClick={togglePanel}
           >
             本章
+          </button>
+        ) : null}
+        {sidePanel ? (
+          <button
+            type="button"
+            className="wb-shell-pin-toggle"
+            data-testid="chapter-panel-pin"
+            aria-label={panelPinned ? '取消固定本章栏' : '固定本章栏'}
+            aria-pressed={panelPinned}
+            onClick={togglePin}
+          >
+            {panelPinned ? '取消固定' : '固定'}
           </button>
         ) : null}
       </header>
@@ -412,6 +442,19 @@ export function WorkbenchShell({
         <main id="main" className="wb-shell-editor" data-testid="editor-pane">
           {children}
         </main>
+
+        {sidePanel ? (
+          <aside
+            ref={panelRef}
+            id="wb-chapter-panel"
+            className="wb-shell-panel"
+            data-testid="chapter-panel"
+            aria-label="本章"
+            aria-hidden={!panelOpen}
+          >
+            {sidePanel(closePanel)}
+          </aside>
+        ) : null}
       </div>
 
       <div
@@ -460,7 +503,7 @@ export function WorkbenchShell({
           aria-controls="wb-chapter-panel"
           onClick={() => {
             setRailOpen(false);
-            setPanelOpen((open) => !open);
+            togglePanel();
           }}
         >
           本章
@@ -469,19 +512,6 @@ export function WorkbenchShell({
           AI
         </button>
       </nav>
-
-      {sidePanel ? (
-        <aside
-          ref={panelRef}
-          id="wb-chapter-panel"
-          className="wb-shell-panel"
-          data-testid="chapter-panel"
-          aria-label="本章"
-          aria-hidden={!panelOpen}
-        >
-          {sidePanel(closePanel)}
-        </aside>
-      ) : null}
     </div>
   );
 }
